@@ -27,6 +27,9 @@ each of them.
 | 4. Register the oligos as SnapGene primers | companion tool [snapgene-primer-registrar](https://github.com/takeisue1270/Registering_Primers_in_SnapGene) |
 | 5. Append a construction block to the project sheet | column map and formulas — [`references/workbook-layout.md`](references/workbook-layout.md); entered by hand |
 
+The bench protocol for a construct is built from the project record by
+[Plasmid Protocol Builder](https://github.com/takeisue1270/Plasmid_Protocol_Builder).
+
 Step 3 is checked with `scripts/verify_product.py`. The check is part of the
 procedure, not an option.
 

@@ -193,3 +193,11 @@ product names with their lengths, the backbone and the template, the amplicon
 sizes for HiFi, and what you verified. Then note every judgement call — the
 junction boundary, which column the backbone went in, any primer you reused —
 because those are the parts someone will later want to check or correct.
+
+## From the record to the bench
+
+The project-record block is also the input of
+[Plasmid Protocol Builder](https://github.com/takeisue1270/Plasmid_Protocol_Builder),
+which turns it into the reagent volumes, PCR conditions and plate counts of the
+bench protocol. Its column map is the one in this repository's `config.json`, so
+nothing in the record needs to change for it.
