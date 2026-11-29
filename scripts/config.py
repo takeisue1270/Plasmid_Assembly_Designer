@@ -92,7 +92,8 @@ class Config:
             return Path(v)
         for guess in (Path.home() / "repos" / "snapgene-primer-registrar",
                       Path.home() / "Documents" / "snapgene-primer-registrar",
-                      PKG.parent / "snapgene-primer-registrar"):
+                      PKG.parent / "snapgene-primer-registrar",
+                      PKG.parent / "Registering_Primers_in_SnapGene"):
             if (guess / "snapgene_primers" / "dna_format.py").is_file():
                 return guess
         raise ConfigError(

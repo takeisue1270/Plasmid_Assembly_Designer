@@ -16,6 +16,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import enzyme_sites  # noqa: E402
+
 COOKIE = b"SnapGene\x00\x01\x00\x0f\x00\x10"
 
 NOTES = (
@@ -41,11 +43,15 @@ def _primer(name, seq, a, b):
     )
 
 
-def _feature(rid, name, start, end, ftype="misc_feature", color="#ff0000"):
-    """One <Feature> covering 1-based inclusive start..end."""
+def _feature(rid, name, start, end, extra="", ftype="misc_feature", color="#ff0000"):
+    """One <Feature> covering 1-based inclusive start..end.
+
+    `extra` is spliced into the opening tag, for SnapGene's cached attributes
+    such as ``maxRunOn="70"``.
+    """
     return (
         f'<Feature recentID="{rid}" name="{name}" directionality="1" type="{ftype}"'
-        f' allowSegmentOverlaps="0" consecutiveTranslationNumbering="1">'
+        f' allowSegmentOverlaps="0" consecutiveTranslationNumbering="1"{extra}>'
         f'<Segment range="{start}-{end}" color="{color}" type="standard"/></Feature>'
     )
 
@@ -63,9 +69,13 @@ def dna_format():
 
 @pytest.fixture
 def make_dna(dna_format, tmp_path):
-    """make_dna(sequence, features=[(name, start, end), ...], primers=[...]) -> path."""
-    def _make(sequence, features=(), primers=(), name="backbone.dna"):
-        feats = "".join(_feature(i, n, s, e) for i, (n, s, e) in enumerate(features))
+    """make_dna(sequence, features=[(name, start, end[, extra]), ...], primers=[...],
+    enzymes=(patterns, law)) -> path.
+
+    `enzymes` adds a restriction-site block (type 3) computed from the sequence.
+    """
+    def _make(sequence, features=(), primers=(), name="backbone.dna", enzymes=None):
+        feats = "".join(_feature(i, *f) for i, f in enumerate(features))
         fxml = (f'<?xml version="1.0"?><Features nextValidID="{len(features) + 1}">'
                 f"{feats}</Features>\n")
         if primers:
@@ -76,6 +86,15 @@ def make_dna(dna_format, tmp_path):
         blocks = [
             dna_format.Block(9, COOKIE),
             dna_format.Block(0, b"\x01" + sequence.encode("ascii")),
+        ]
+        if enzymes:
+            patterns, law = enzymes
+            empty = enzyme_sites.EnzymeBlock(1, list(patterns), [0] * len(patterns),
+                                             [0] * enzyme_sites.OFFSET_COUNT,
+                                             [[] for _ in patterns])
+            built = enzyme_sites.rebuild(empty, sequence, True, law)
+            blocks.append(dna_format.Block(3, enzyme_sites.encode(built)))
+        blocks += [
             dna_format.Block(10, fxml.encode("latin1")),
             dna_format.Block(5, pxml.encode("latin1")),
             dna_format.Block(6, NOTES.encode("utf8")),

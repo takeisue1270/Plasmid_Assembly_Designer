@@ -125,3 +125,42 @@ def test_insert_longer_than_the_region_shifts_the_other_way(plasmid, dna_format)
     assert len(out.sequence) == len(seq) + 40 - (END - START + 1)
     xml = dna_format.find_block(dna_format.parse_blocks(data), 10).payload.decode("latin1")
     assert f'range="{60 + 24}-{80 + 24}"' in xml
+
+
+# ---- SnapGene's cached single-base positions move with the bases ---------------
+
+CACHED = ' maxRunOn="70" cleavageArrows="65,75"'
+
+
+@pytest.fixture
+def with_cached(make_dna):
+    seq = "a" * 120
+    return make_dna(seq, features=[("left", 1, 20, ' maxRunOn="10"'),
+                                   ("middle", 30, 45),
+                                   ("right", 60, 80, CACHED)]), seq
+
+
+def _features_xml(data, dna_format):
+    return dna_format.find_block(dna_format.parse_blocks(data), 10).payload.decode("latin1")
+
+
+def test_cached_positions_after_the_window_shift_by_delta(with_cached, dna_format):
+    path, _ = with_cached
+    _, data = _build(path)
+    xml = _features_xml(data, dna_format)
+    assert f'maxRunOn="{70 + DELTA}"' in xml
+    assert f'cleavageArrows="{65 + DELTA},{75 + DELTA}"' in xml
+    assert 'maxRunOn="70"' not in xml
+
+
+def test_cached_positions_before_the_window_do_not_move(with_cached, dna_format):
+    path, _ = with_cached
+    _, data = _build(path)
+    assert 'maxRunOn="10"' in _features_xml(data, dna_format)
+
+
+def test_a_cached_position_inside_the_window_must_be_dropped(make_dna):
+    path = make_dna("a" * 120, features=[("left", 1, 20, ' maxRunOn="40"'), ("middle", 30, 45)])
+    bb = dna_edit.Backbone(str(path))
+    with pytest.raises(SystemExit, match="maxRunOn=40 lies inside the replaced region"):
+        dna_edit.build(bb, START, END, NEW, drop_features=DROP)

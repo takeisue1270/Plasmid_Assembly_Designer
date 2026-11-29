@@ -101,9 +101,7 @@
   },
 
   "hifi": {
-    "flap_length": 20,
-    "anneal_length_min": 18,
-    "anneal_length_max": 24
+    "flap_length": 20
   },
 
   "dna_blocks": {

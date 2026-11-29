@@ -47,7 +47,8 @@ The two names are empty strings in `config.json` so that no real person is
 named in the published package; set them here and the project-sheet block picks them
 up. Keep it out of the repository. If it is missing, both can come from
 `PLASMID_CLONING_ROOT` and `PLASMID_CLONING_REGISTRAR`, and the registrar is
-also looked for in `~/repos`, `~/Documents` and beside the package.
+also looked for in `~/repos`, `~/Documents` and beside the package, under the folder
+name `snapgene-primer-registrar` or `Registering_Primers_in_SnapGene`.
 
 ## Overriding
 
@@ -59,7 +60,7 @@ python scripts\dna_edit.py --oligo-workbook "D:\lab\Oligos.xlsx" --oligo-sheet "
 $env:PLASMID_CLONING_CONFIG = "D:\lab\plasmid-cloning.json"
 ```
 
-Every script accepts `--config`, `--project-root`, `--registrar`,
+`dna_edit.py` and `verify_product.py` accept `--config`, `--project-root`, `--registrar`,
 `--plasmid-dir`, `--oligo-workbook`, `--oligo-sheet`, `--progress-workbook`,
 `--project-sheet` and `--template-sheet` (added by `config.add_arguments`).
 

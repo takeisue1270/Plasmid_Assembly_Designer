@@ -44,7 +44,10 @@ PowerShell pitfalls:
 
 - `.Formula = $someInt` throws `Cannot convert Int32 to String`. Use `.Value2`
   for numbers and dates.
-- `$xl.CutCopyMode = 0` throws in PowerShell 5.1. Use `$xl.CutCopyMode = $false`.
+- `$xl.CutCopyMode = 0` and `$xl.CutCopyMode = $false` both throw in PowerShell
+  5.1 (`Invalid cast ... XlCutCopyMode`), and the script stops with Excel still
+  open on an unsaved workbook. Set the property through COM instead:
+  `[void]$xl.GetType().InvokeMember('CutCopyMode','SetProperty',$null,$xl,@(0))`.
 - A pasted cell inherits the template's number format. After pasting, set the
   format explicitly on every numeric and date column you wrote.
 - Dates: write `yyyy/mm/dd` and set the display format to `yyyy/mm/dd` too.

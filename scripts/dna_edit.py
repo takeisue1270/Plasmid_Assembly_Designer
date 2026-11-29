@@ -29,9 +29,11 @@ import sys
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import config as _config  # noqa: E402
+import config as _config
+import enzyme_sites  # noqa: E402
 
 SEQUENCE, PRIMERS, NOTES, FEATURES = 0, 5, 6, 10
+ENZYME_SITES = 3
 
 _df = None
 
@@ -92,7 +94,31 @@ def _shift_features(xml, start, end, delta):
                     f"feature coordinate {v} lies inside the replaced region "
                     f"{start}..{end}; name that feature in drop_features")
         return f'range="{out[0]}-{out[1]}"'
-    return re.sub(r'range="(\d+)-(\d+)"', rep, xml)
+    return _shift_cached_positions(re.sub(r'range="(\d+)-(\d+)"', rep, xml),
+                                   start, end, delta)
+
+
+# Feature attributes that hold a single 1-based base position (SnapGene's cached
+# translation run-on ends and signal-peptide cleavage sites). They are not
+# `range=` attributes, so they move only if shifted here; left alone they keep
+# the parent's coordinates and the translation stops (or runs on) at the wrong base.
+_POSITION_ATTRS = ("maxRunOn", "maxFusedRunOn", "cleavageArrows")
+
+
+def _shift_cached_positions(xml, start, end, delta):
+    def rep(m):
+        out = []
+        for v in (int(x) for x in m.group(2).split(",")):
+            if v <= start - 1:
+                out.append(v)
+            elif v > end:
+                out.append(v + delta)
+            else:
+                raise SystemExit(
+                    f"{m.group(1)}={v} lies inside the replaced region "
+                    f"{start}..{end}; name the feature in drop_features")
+        return f'{m.group(1)}="{",".join(map(str, out))}"'
+    return re.sub(rf'\b({"|".join(_POSITION_ATTRS)})="(\d+(?:,\d+)*)"', rep, xml)
 
 
 def _shift_primers(xml, start, end, delta):
@@ -122,12 +148,17 @@ def _drop_feature(xml, name):
 
 
 def build(backbone, start, end, new, *, drop_features=(), add_feature=None,
-          strip_primers=False, description=None, recent_id="900"):
+          strip_primers=False, description=None, recent_id="900",
+          enzyme_law=None):
     """Return the bytes of the spliced .dna.
 
     add_feature: dict(name=, type='misc_feature', color='#ffff99',
                       directionality='1', start=, end=)  -- 1-based, product
                  coordinates. Defaults to covering exactly the inserted segment.
+    enzyme_law:  enzyme_sites.OffsetLaw for the backbone's enzyme set. Block 3
+                 holds the enzyme list *and* every site, so it must be rebuilt
+                 for the product sequence: copied over it shows the backbone's
+                 sites, and left out SnapGene shows no enzymes at all.
     """
     seq = backbone.seq
     if not (1 <= start <= end <= len(seq)):
@@ -183,6 +214,16 @@ def build(backbone, start, end, new, *, drop_features=(), add_feature=None,
             continue
         if b.type_id == SEQUENCE:
             out.append(df_.Block(SEQUENCE, bytes([b.payload[0]]) + product.encode("ascii")))
+        elif b.type_id == ENZYME_SITES:
+            if enzyme_law is None:
+                raise SystemExit(
+                    "the backbone has a restriction-site block but no enzyme law "
+                    "was supplied, so the product's sites cannot be recomputed. "
+                    "Run  python scripts/enzyme_sites.py --self-test  to see "
+                    "whether a law can be fitted for this enzyme set.")
+            block = enzyme_sites.decode(b.payload)
+            rebuilt = enzyme_sites.rebuild(block, product, backbone.circular, enzyme_law)
+            out.append(df_.Block(ENZYME_SITES, enzyme_sites.encode(rebuilt)))
         elif b.type_id == FEATURES:
             out.append(df_.Block(FEATURES, xml.encode("latin1")))
         elif b.type_id == PRIMERS:
@@ -229,9 +270,15 @@ def main():
     color = a.feature_color or cfg["gga"]["insert_feature_color"]
     add = dict(name=a.feature_name, type=a.feature_type,
                color=color) if a.feature_name else None
+    law = None
+    if df(cfg).find_block(bb.blocks, ENZYME_SITES) is not None:
+        maps = [enzyme_sites.read_map(q, cfg)
+                for q in sorted(cfg.path("plasmid_dir").glob("*.dna"))]
+        here = enzyme_sites.decode(df(cfg).find_block(bb.blocks, ENZYME_SITES).payload)
+        law = enzyme_sites.laws_from(maps).get(here.set_id())
     data = build(bb, a.start, a.end, new, drop_features=a.drop_feature,
                  add_feature=add, strip_primers=a.strip_primers,
-                 description=a.description)
+                 description=a.description, enzyme_law=law)
     open(a.out, "wb").write(data)
     delta = len(new) - (a.end - a.start + 1)
     print(f"wrote {a.out}  {len(bb.seq) + delta} bp "

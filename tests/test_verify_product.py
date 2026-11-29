@@ -60,3 +60,20 @@ def test_a_dropped_feature_is_not_demanded_back(plasmid, tmp_path):
 def test_feature_name_matching_ignores_non_ascii_decoding(plasmid, tmp_path):
     """"2xBbsI" arrives spelled differently depending on which reader supplied it."""
     assert verify_product._key("2×BbsI") == verify_product._key("2Ã—BbsI") == "2BbsI"
+
+
+def test_unshifted_cached_positions_are_caught(make_dna, tmp_path, dna_format):
+    """A translation run-on left at the parent's coordinate ends at the wrong base."""
+    path = make_dna("a" * 120, features=[("left", 1, 20), ("middle", 30, 45),
+                                         ("right", 60, 80, ' maxRunOn="70"')])
+    bbp, prp = _product((path, "a" * 120), tmp_path)
+    assert verify_product.check(bbp, prp, START, END, NEW, dropped=DROP) == []
+
+    blocks = dna_format.parse_blocks(open(prp, "rb").read())
+    for i, b in enumerate(blocks):
+        if b.type_id == 10:
+            xml = b.payload.decode("latin1").replace('maxRunOn="59"', 'maxRunOn="70"')
+            blocks[i] = dna_format.Block(10, xml.encode("latin1"))
+    open(prp, "wb").write(dna_format.serialize_blocks(blocks))
+    errs = verify_product.check(bbp, prp, START, END, NEW, dropped=DROP)
+    assert any("cached positions" in e for e in errs), errs

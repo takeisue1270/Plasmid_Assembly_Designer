@@ -1,6 +1,6 @@
 # Plasmid Assembly Designer
 
-A documented procedure and two command-line tools for designing Golden Gate
+A documented procedure and three command-line tools for designing Golden Gate
 (GGA) and HiFi assembly constructs from SnapGene `.dna` maps, and for keeping
 the oligo list, the product maps and the project record consistent.
 
@@ -23,7 +23,7 @@ each of them.
 | --- | --- |
 | 1. Design the oligos from the sequences | design rules — [`docs/method.md`](docs/method.md) |
 | 2. Add the new oligos to the oligo workbook | layout and numbering — [`references/workbook-layout.md`](references/workbook-layout.md); entered by hand |
-| 3. Build the product `.dna` from the backbone | `scripts/dna_edit.py` |
+| 3. Build the product `.dna` from the backbone | `scripts/dna_edit.py`; `scripts/enzyme_sites.py` checks and rebuilds the restriction-site block |
 | 4. Register the oligos as SnapGene primers | companion tool [snapgene-primer-registrar](https://github.com/takeisue1270/Registering_Primers_in_SnapGene) |
 | 5. Append a construction block to the project sheet | column map and formulas — [`references/workbook-layout.md`](references/workbook-layout.md); entered by hand |
 
@@ -32,6 +32,16 @@ The bench protocol for a construct is built from the project record by
 
 Step 3 is checked with `scripts/verify_product.py`. The check is part of the
 procedure, not an option.
+
+The product's restriction-site block (block 3 of the `.dna`) is the enzyme list
+*and* every site, so it is recomputed for the product's own sequence rather
+than copied from the backbone. SnapGene does not document the layout. The
+module reconstructs it from maps SnapGene wrote, and it uses a reconstruction
+only after the reconstruction reproduces every one of those maps. This needs,
+in the plasmid directory, at least two SnapGene-written maps of different
+lengths that use the same enzyme set; without them `dna_edit.py` stops with an
+explanatory message instead of writing a block it cannot compute. Run
+`enzyme_sites.py --self-test` on your own maps before relying on it.
 
 The tools take the sequence you give them. They do not choose a gRNA target,
 predict off-target sites or check specificity.
@@ -128,12 +138,20 @@ python scripts/verify_product.py \
     --backbone backbone.dna --product product.dna \
     --start 1232 --end 1834 --insert @insert_orf.txt \
     --feature "<new CDS>" --dropped "<old CDS>" --oligo NNNNNNNNNNNNNNNNNNNN
+
+# does every map's restriction-site block match its own sequence?
+python scripts/enzyme_sites.py --plasmid-dir plasmids
+python scripts/enzyme_sites.py --plasmid-dir plasmids --self-test
 ```
 
-Both scripts also accept `--config`, `--project-root`, `--registrar`,
-`--plasmid-dir`, `--oligo-workbook`, `--oligo-sheet`, `--progress-workbook`,
-`--project-sheet` and `--template-sheet`, and describe their own options with
-`--help`.
+`dna_edit.py` and `verify_product.py` also accept `--config`, `--project-root`,
+`--registrar`, `--plasmid-dir`, `--oligo-workbook`, `--oligo-sheet`,
+`--progress-workbook`, `--project-sheet` and `--template-sheet`.
+`enzyme_sites.py` takes `--plasmid-dir`, `--file`, `--match`, `--apply`,
+`--no-backup` and `--self-test`, and finds the registrar through the settings
+described above. Without `--apply` it only reports; with it, a stale block is
+rewritten after the map is copied into the backup folder. Each script describes
+its own options with `--help`.
 
 ## Verification
 
@@ -141,7 +159,10 @@ Both scripts also accept `--config`, `--project-root`, `--registrar`,
 the length arithmetic; both flanks byte-identical to the backbone; the inserted
 segment equal to the design; each designed oligo present exactly once; the new
 feature covering exactly the insert; and every surviving backbone feature still
-sitting on the same bases. It exits non-zero and names the file.
+sitting on the same bases; SnapGene's cached single-base positions (a
+translation's run-on end, a signal-peptide cleavage site) moved with the bases;
+and the restriction-site block describes the product, not the backbone. It exits
+non-zero and names the file.
 
 The check catches errors that the builder's own output hides. Two examples: a
 flap shortened to 17 nt because a stop codon happened to coincide with the
@@ -158,7 +179,8 @@ rendered 10859 as `1929/9/23`.
 | `references/workbook-layout.md` | workbook layouts, numbering, backups, Excel pitfalls |
 | `config.json` | default names, column map, formulas and constants |
 | `scripts/config.py` | configuration resolution |
-| `scripts/dna_edit.py` | splices a `.dna`: sequence, features, primers, notes |
+| `scripts/dna_edit.py` | splices a `.dna`: sequence, features, primers, notes, restriction-site block |
+| `scripts/enzyme_sites.py` | reads, checks and rebuilds the restriction-site block |
 | `scripts/verify_product.py` | re-reads the product and asserts |
 | `tests/` | offline tests; no workbook, no Excel, no network |
 

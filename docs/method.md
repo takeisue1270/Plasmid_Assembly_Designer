@@ -95,15 +95,18 @@ insert primers still carry the 20-nt flap matching the cut ends.
 
 - **Backbone primers** are plain 20-mers sitting at the two junction points,
   pointing away from the region being replaced.
-- **Insert primers** = 20-nt flap + ~20 nt annealing to the template. The flap
+- **Insert primers** = 20-nt flap + an annealing part of 25-35 nt with a Tm of
+  65 °C or higher, GC content of 45-60 % and a G or C at the 3' end. These are
+  the primer guidelines of KOD One, the polymerase the author's laboratory
+  uses; check the manual of the polymerase you use. The flap
   is the neighbouring fragment's terminal 20 nt, in the orientation that makes
   the assembled product seamless:
   - insert-F flap = the 20 nt immediately 5' of the insertion point on the backbone
   - insert-R flap = revcomp of the backbone-F primer (its full 20 nt)
 - Write the flap in lower case and the annealing part in upper case, as the
-  existing oligos do: `nnnnnnnnnnnnnnnnnnnnNNNNNNNNNNNNNNNNNNNN`, that is
-  20 lower-case bases taken from the neighbouring fragment, then the part that
-  anneals to the template.
+  existing oligos do: `nnnnnnnnnnnnnnnnnnnnNNNNNNNNNNNNNNNNNNNNNNNNN`, that is
+  20 lower-case bases taken from the neighbouring fragment, then the part
+  (about 25 nt) that anneals to the template.
 - **Do not shorten the flap to match an apparent overlap.** A shared base at
   the junction can make the real overlap longer than 20. In one series the
   ORF's `TAA` stop codon happened to be the first three bases of the backbone
@@ -133,10 +136,22 @@ What it does, and why:
 
 - **Keeps** blocks 9, 0, 3, 8, 10, 5, 6, 13, 28, 14 and **drops** 2, 7, 11, 16,
   17, 27. The dropped ones are the parent's cached data (2), its edit history
-  (7, 11, 27) and its sequencing alignments (16, 17). All of those are keyed to
-  the parent's coordinates, so carrying them into a derivative with a different
-  length would show reads aligned to the wrong places. Block 2 is genuinely
-  optional — a map written by SnapGene itself has none.
+  (7, 11) and its sequencing alignments (16, 17, 27; block 27 holds the aligned
+  sequences themselves). All of those are keyed to the parent's coordinates, so
+  carrying them into a derivative with a different length would show reads
+  aligned to the wrong places. Block 2 is genuinely optional — a map written by
+  SnapGene itself has none.
+- **Block 3 is rebuilt, not copied and not dropped.** It holds the enzyme list
+  the map displays *and* every site. Copied from the backbone, it makes the
+  product show the backbone's site counts; removed, it makes SnapGene show no
+  enzymes at all. `dna_edit.py` recomputes it for the product sequence (see
+  below).
+- SnapGene also caches single-base positions on a feature: the end of a
+  translation's run-on and a signal peptide's cleavage site (`maxRunOn`,
+  `maxFusedRunOn`, `cleavageArrows`). They are not `range=` attributes, so they
+  are shifted separately; left alone, a translation stops at the wrong base.
+  One that lies inside the replaced region belongs to a feature that must be
+  dropped by name.
 - The features block is **not valid UTF-8** (it can carry Shift-JIS bytes in
   Japanese notes). Decode and encode it as `latin1` so the round trip is
   byte-exact. Features use **1-based inclusive** `range="A-B"`; the primers
@@ -151,12 +166,53 @@ What it does, and why:
 Then run `scripts/verify_product.py`, which asserts the things that must hold:
 product length, both flanks identical to the backbone, the inserted segment
 equal to what you designed, each designed primer occurring exactly once, the
-new feature covering exactly the insert, and every surviving parent feature
-still sitting on the same bases. It exits non-zero and names the file.
+new feature covering exactly the insert, every surviving parent feature still
+sitting on the same bases, the cached positions shifted with the bases, and the
+restriction-site block describing the product. It exits non-zero and names the
+file.
 
 **Never take the builder's own output as proof.** Two real errors were caught
 only by the verifier: a `Length (bp)` cell that inherited a date format and
 rendered 10859 as `1929/9/23`, and the 17-vs-20 flap error above.
+
+## The restriction-site block
+
+`scripts/enzyme_sites.py` reads, checks and rebuilds block 3.
+
+```bash
+python scripts/enzyme_sites.py --plasmid-dir plasmids                   # report stale maps
+python scripts/enzyme_sites.py --plasmid-dir plasmids --self-test       # prove the encoder
+python scripts/enzyme_sites.py --plasmid-dir plasmids --file x.dna --apply
+```
+
+The layout, as reconstructed from maps SnapGene wrote: a flag byte; the pattern
+list, comma separated, one entry per strand (a non-palindromic enzyme appears
+twice); one 32-bit count per pattern, then the same counts as 16-bit values;
+seven 32-bit group offsets; and every site position as a little-endian 16-bit,
+0-based value, grouped by pattern. A count is the number of forward-strand
+matches, wrapping the origin when the map is circular.
+
+A base counts as a site only when it is *certainly* the enzyme's base: the
+IUPAC code in the sequence must stand for a subset of what the pattern allows.
+A `CC[R]G` in the map is therefore a `CCDG` site, because R is A or G and both
+are in D, whereas a plain `CC[AGT]G` regular expression would miss it. A code
+that merely overlaps the pattern does not count.
+
+The seven offsets point into a buffer SnapGene builds in memory, and only their
+shape is recoverable. The patterns fall into six groups at fixed indices,
+`offset[j] = offset[0] + 2 * (sites before group j)`, and `offset[0]` is
+`slope * len(sequence) + intercept` for the enzyme set. The script fits the
+boundaries, the slope and the intercept from SnapGene-written maps in the
+plasmid directory that use the same enzyme set, and refuses a fit that does not
+reproduce every one of them. A new enzyme set therefore has no fitted law until
+at least two such maps of different lengths exist, and `dna_edit.py` stops with
+an explanatory error instead of writing a block it cannot compute.
+
+`--self-test` is the proof, and is worth running again after any change: it
+rebuilds every self-consistent map from its own sequence and requires a
+byte-for-byte match with what SnapGene wrote. Without `--apply` the script only
+reports; `--apply` copies each map into the backup folder before rewriting its
+block.
 
 ## Registering the oligos and primers
 
