@@ -93,8 +93,13 @@ and `gga.stuffer_feature_match` in `config.json` before reusing the `CACCG` /
 restriction digestion** — the backbone is not amplified in that case, but the
 insert primers still carry the 20-nt flap matching the cut ends.
 
-- **Backbone primers** are plain 20-mers sitting at the two junction points,
-  pointing away from the region being replaced.
+- **Backbone primers** sit at the two junction points, pointing away from the
+  region being replaced. Design the whole primer to the KOD One rules (25-35 nt,
+  Tm 65 °C or higher, GC content 45-60 %, a G or C at the 3' end). Its 5'-most
+  20 nt are the bases the neighbouring insert primer's flap copies (below), so
+  the overlap stays 20 nt however long the backbone primer is. Older oligos in
+  the sheet are plain 20-mers; reuse them where they match exactly (below), but
+  design new ones to this rule.
 - **Insert primers** = 20-nt flap + an annealing part of 25-35 nt with a Tm of
   65 °C or higher, GC content of 45-60 % and a G or C at the 3' end. These are
   the primer guidelines of KOD One, the polymerase the author's laboratory
@@ -102,7 +107,7 @@ insert primers still carry the 20-nt flap matching the cut ends.
   is the neighbouring fragment's terminal 20 nt, in the orientation that makes
   the assembled product seamless:
   - insert-F flap = the 20 nt immediately 5' of the insertion point on the backbone
-  - insert-R flap = revcomp of the backbone-F primer (its full 20 nt)
+  - insert-R flap = revcomp of the backbone-F primer's 5'-most 20 nt
 - Write the flap in lower case and the annealing part in upper case, as the
   existing oligos do: `nnnnnnnnnnnnnnnnnnnnNNNNNNNNNNNNNNNNNNNNNNNNN`, that is
   20 lower-case bases taken from the neighbouring fragment, then the part
